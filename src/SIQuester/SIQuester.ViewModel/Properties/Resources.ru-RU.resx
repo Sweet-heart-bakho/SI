@@ -1056,4 +1056,10 @@
   <data name="GeminiHint" xml:space="preserve">
     <value>Ключ можно получить на aistudio.google.com (Get API key). Он хранится в зашифрованном виде только для вашей учётной записи Windows. В списке — текущие стабильные модели, можно вписать и другое название.</value>
   </data>
+  <data name="WorkshopItemsStillLoading" xml:space="preserve">
+    <value>Ваши пакеты в мастерской ещё загружаются. Подождите немного и нажмите ещё раз.</value>
+  </data>
+  <data name="WorkshopItemAlreadyPublished" xml:space="preserve">
+    <value>Этот пакет уже есть в мастерской: «{0}». Он выбран в списке — нажмите кнопку ещё раз, чтобы обновить его, а не выкладывать дубликат.</value>
+  </data>
 </root>
