@@ -1037,4 +1037,25 @@ Humor</value>
   <data name="EmptyPreviewWarning" xml:space="preserve">
     <value>You package lacks preview image</value>
   </data>
+  <data name="ChatNoKeyGemini" xml:space="preserve">
+    <value>To let Gemini answer, set the Gemini API key: Settings → AI assistant → Gemini API key.</value>
+  </data>
+  <data name="GeminiNoKey" xml:space="preserve">
+    <value>Gemini API key is not set (Settings → AI assistant → Gemini API key or the GEMINI_API_KEY variable).</value>
+  </data>
+  <data name="GeminiRefused" xml:space="preserve">
+    <value>Gemini declined the request. Try rephrasing the theme or the question.</value>
+  </data>
+  <data name="GeminiTooLong" xml:space="preserve">
+    <value>Gemini&apos;s answer was too long and got cut. Please try again.</value>
+  </data>
+  <data name="AiProviderGemini" xml:space="preserve">
+    <value>Gemini (Google) — model below</value>
+  </data>
+  <data name="GeminiModelLabel" xml:space="preserve">
+    <value>Gemini model</value>
+  </data>
+  <data name="GeminiHint" xml:space="preserve">
+    <value>Get a key at aistudio.google.com (Get API key). It is stored encrypted for your Windows account only. The model list offers the current stable models; you can also type another model name.</value>
+  </data>
 </root>

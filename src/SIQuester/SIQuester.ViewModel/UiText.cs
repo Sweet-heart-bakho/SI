@@ -134,6 +134,10 @@ public static class UiText
     public static string AiProviderHeader => T("ИИ-помощник", "AI assistant");
     public static string AiProviderLabel => T("Кто работает в чате и генерирует вопросы:", "Who answers in the chat and generates questions:");
     public static string AiProviderClaude => T("Claude (Anthropic) — модель Opus 5.5", "Claude (Anthropic) — Opus 5.5 model");
+    public static string AiProviderGemini => T("Gemini (Google) — модель ниже", "Gemini (Google) — model below");
+    public static string ChatNoKeyGemini => T(
+        "Чтобы Gemini мог отвечать, укажите ключ Gemini API: Параметры → ИИ-помощник → Gemini API key.",
+        "To let Gemini answer, set the Gemini API key: Settings → AI assistant → Gemini API key.");
     public static string AiProviderGpt => T("ChatGPT (OpenAI) — модель и ключ из раздела GPT ниже", "ChatGPT (OpenAI) — model and key from the GPT section below");
 
     public static string ChatRefused => T("Claude отказался отвечать на этот запрос. Попробуйте переформулировать.", "Claude declined this request. Try rephrasing it.");
