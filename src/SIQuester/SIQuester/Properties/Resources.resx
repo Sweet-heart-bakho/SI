@@ -1419,4 +1419,13 @@ When there are some questions in theme, they will be used as examples</value>
   <data name="Format" xml:space="preserve">
     <value>Format</value>
   </data>
+  <data name="CustomRoundType" xml:space="preserve">
+    <value>Special…</value>
+  </data>
+  <data name="CustomRoundTypeHint" xml:space="preserve">
+    <value>Special round type: the name is written to the package as is. Use it for round types that SIGame does not know yet; today such a round is played like a table.</value>
+  </data>
+  <data name="CustomRoundTypeName" xml:space="preserve">
+    <value>round type name</value>
+  </data>
 </root>
