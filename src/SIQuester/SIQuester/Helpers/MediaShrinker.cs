@@ -51,6 +51,11 @@ internal static class MediaShrinker
     private const int GraphicsColorLimit = 4096;
 
     /// <summary>
+    /// Pictures whose every pixel has at least this alpha are treated as opaque (flattened onto black).
+    /// </summary>
+    private const byte NearlyOpaqueAlpha = 250;
+
+    /// <summary>
     /// Maximum average color error (0…255 per channel) for a 256-color palette version to be accepted.
     /// </summary>
     private const double MaxPaletteColorError = 2.5;
@@ -118,10 +123,16 @@ internal static class MediaShrinker
             var frame = PickMainFrame(decoder.Frames);
             var colorContexts = GetColorContexts(frame);
 
-            var orientation = info.ExifOrientation != 1 ? info.ExifOrientation : ReadExifOrientation(frame);
+            // Windows metadata has EXIF only for JPEG / TIFF; other decoders throw on the query
+            var orientation = info.ExifOrientation != 1 || info.Container is not (ImageContainer.Jpeg or ImageContainer.Tiff)
+                ? info.ExifOrientation
+                : ReadExifOrientation(frame);
             var source = ApplyExifOrientation(frame, orientation);
 
-            var result = Compress(source, maxBytes, colorContexts);
+            // A lossless original (screenshot, drawing) is worth trying as lossless PNG first
+            var isLosslessSource = info.Container is ImageContainer.Png or ImageContainer.Bmp or ImageContainer.Gif or ImageContainer.Tiff;
+
+            var result = Compress(source, maxBytes, isLosslessSource, colorContexts);
 
             if (result == null)
             {
@@ -138,7 +149,11 @@ internal static class MediaShrinker
         }
     }
 
-    private static (byte[] Data, string Extension)? Compress(BitmapSource source, long maxBytes, ReadOnlyCollection<ColorContext>? colorContexts)
+    private static (byte[] Data, string Extension)? Compress(
+        BitmapSource source,
+        long maxBytes,
+        bool isLosslessSource,
+        ReadOnlyCollection<ColorContext>? colorContexts)
     {
         var width = source.PixelWidth;
         var height = source.PixelHeight;
@@ -150,7 +165,17 @@ internal static class MediaShrinker
         var image = Render(source, scale);
 
         // The picture is analyzed once, at screen size (not at its original size: less memory)
-        var hasTransparency = image.HasTransparency();
+        var minAlpha = image.GetMinAlpha();
+
+        // Almost opaque (alpha 250…254, e.g. a photo exported with an alpha channel): flatten it onto black.
+        // The difference is invisible, there is no fringe, and the picture can be a full-size JPEG
+        var flatten = minAlpha is >= NearlyOpaqueAlpha and < 255;
+        var hasTransparency = minAlpha < NearlyOpaqueAlpha;
+
+        if (flatten)
+        {
+            image.Flatten();
+        }
         var colorCount = image.CountColors(GraphicsColorLimit + 1);
         var isGraphics = colorCount <= GraphicsColorLimit;
 
@@ -158,7 +183,7 @@ internal static class MediaShrinker
         {
             var data = hasTransparency
                 ? EncodeWithTransparency(image, maxBytes, colorContexts)
-                : EncodeOpaque(image, maxBytes, isGraphics, colorContexts);
+                : EncodeOpaque(image, maxBytes, isGraphics, isLosslessSource, colorContexts);
 
             if (data != null)
             {
@@ -172,6 +197,11 @@ internal static class MediaShrinker
 
             scale = Math.Max(minScale, scale * ScaleStep);
             image = Render(source, scale);
+
+            if (flatten)
+            {
+                image.Flatten();
+            }
         }
     }
 
@@ -193,14 +223,24 @@ internal static class MediaShrinker
     }
 
     /// <summary>
-    /// Graphics: lossless PNG, then a 256-color palette PNG if it looks the same; then JPEG.
+    /// Graphics and lossless originals: lossless PNG first. Graphics: then a 256-color palette PNG if it looks the same.
+    /// Then JPEG.
     /// </summary>
-    private static (byte[], string)? EncodeOpaque(Pixels image, long maxBytes, bool isGraphics, ReadOnlyCollection<ColorContext>? colorContexts)
+    /// <remarks>
+    /// Screenshots get tens of thousands of colors from antialiased text, so they are not "graphics" by the color count,
+    /// but a PNG original still often fits as lossless PNG at screen size.
+    /// </remarks>
+    private static (byte[], string)? EncodeOpaque(
+        Pixels image,
+        long maxBytes,
+        bool isGraphics,
+        bool isLosslessSource,
+        ReadOnlyCollection<ColorContext>? colorContexts)
     {
         var bitmap = image.ToBitmap();
         var opaque = new FormatConvertedBitmap(bitmap, PixelFormats.Bgr24, null, 0);
 
-        if (isGraphics)
+        if (isGraphics || isLosslessSource)
         {
             var png = Encode(() => new PngBitmapEncoder(), opaque, colorContexts);
 
@@ -208,7 +248,10 @@ internal static class MediaShrinker
             {
                 return (png, ".png");
             }
+        }
 
+        if (isGraphics)
+        {
             var palette = EncodePalettePng(image, colorContexts);
 
             if (palette != null && palette.Length <= maxBytes)
@@ -450,20 +493,42 @@ internal static class MediaShrinker
         }
 
         /// <summary>
-        /// Any pixel that is not fully opaque. Even alpha 250…254 counts: dropping it would leave a dark fringe
-        /// on semi-transparent edges.
+        /// The lowest alpha of all pixels (255 = fully opaque picture).
         /// </summary>
-        public bool HasTransparency()
+        public byte GetMinAlpha()
         {
-            for (var i = 3; i < _data.Length; i += 4)
+            byte min = 255;
+
+            for (var i = 3; i < _data.Length && min > 0; i += 4)
             {
-                if (_data[i] != 255)
+                if (_data[i] < min)
                 {
-                    return true;
+                    min = _data[i];
                 }
             }
 
-            return false;
+            return min;
+        }
+
+        /// <summary>
+        /// Composites the picture onto black and makes it fully opaque (no fringe, unlike dropping the alpha).
+        /// </summary>
+        public void Flatten()
+        {
+            for (var i = 0; i < _data.Length; i += 4)
+            {
+                var alpha = _data[i + 3];
+
+                if (alpha == 255)
+                {
+                    continue;
+                }
+
+                _data[i] = (byte)(_data[i] * alpha / 255);
+                _data[i + 1] = (byte)(_data[i + 1] * alpha / 255);
+                _data[i + 2] = (byte)(_data[i + 2] * alpha / 255);
+                _data[i + 3] = 255;
+            }
         }
 
         /// <summary>
