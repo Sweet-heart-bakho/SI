@@ -99,6 +99,25 @@ internal sealed class PictureAnalysisTests
     }
 
     [Test]
+    public void Analyze_SmoothPhoto_ShouldNotBeGraphics()
+    {
+        // Downscaled smooth photo: most neighbors are almost equal, but there are no sharp edges
+        var (pixels, width, height) = CreatePicture(400, 300, (x, y) => (255, 60 + x / 3, 90 + y / 4, 150 - x / 5));
+
+        Assert.That(PictureTraits.Analyze(pixels, width, height).IsGraphics, Is.False);
+    }
+
+    [Test]
+    public void LooksLike_HeavyDitheringGrain_ShouldFail()
+    {
+        // Every pixel is ±8 off in a checkerboard: 2×2 blocks average out, the grain is still visible
+        var (pixels, width, height) = CreatePicture(100, 100, (x, y) => (255, 128, 128, 128));
+        var (grainy, _, _) = CreatePicture(100, 100, (x, y) => (x + y) % 2 == 0 ? (255, 136, 136, 136) : (255, 120, 120, 120));
+
+        Assert.That(PixelComparison.LooksLike(pixels, grainy, width, height, 2.5), Is.False);
+    }
+
+    [Test]
     public void Analyze_DarkPhoto_ShouldBeDark()
     {
         var random = new Random(3);

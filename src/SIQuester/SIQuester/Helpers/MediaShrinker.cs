@@ -270,7 +270,7 @@ internal static class MediaShrinker
             }
 
             scale = Math.Max(minScale, scale * ScaleStep);
-            image = Pixels.From(Scale(fitted.ToBitmap(), scale));
+            image = Pixels.From(Scale(fitted.ToPremultipliedBitmap(), scale));
         }
     }
 
@@ -585,6 +585,17 @@ internal static class MediaShrinker
             }
 
             return _bitmap;
+        }
+
+        /// <summary>
+        /// The pixels with premultiplied alpha: resampling them does not bleed the color of transparent pixels
+        /// into soft edges.
+        /// </summary>
+        public BitmapSource ToPremultipliedBitmap()
+        {
+            var premultiplied = new FormatConvertedBitmap(ToBitmap(), PixelFormats.Pbgra32, null, 0);
+            premultiplied.Freeze();
+            return premultiplied;
         }
 
         /// <summary>

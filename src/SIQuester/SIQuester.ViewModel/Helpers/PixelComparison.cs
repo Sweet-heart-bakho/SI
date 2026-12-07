@@ -11,11 +11,17 @@ public static class PixelComparison
     public const int MaxPixelAlphaError = 40;
 
     /// <summary>
+    /// The per-pixel average error may be this many times larger than the 2×2 block average (dithering).
+    /// </summary>
+    public const double PixelErrorFactor = 2;
+
+    /// <summary>
     /// Checks that <paramref name="candidate" /> looks the same as <paramref name="original" />.
     /// </summary>
     /// <remarks>
-    /// Colors are compared premultiplied by alpha (invisible pixels don't count) in 2×2 blocks, so dithering noise,
-    /// which the eye averages, does not fail the check, while banding and wrong colors do.
+    /// Colors are compared premultiplied by alpha (invisible pixels don't count) in 2×2 blocks, so light dithering,
+    /// which the eye averages, does not fail the check, while banding and wrong colors do. Heavy dithering grain is
+    /// limited by a separate per-pixel average.
     /// The average is taken over visible pixels only, so a large transparent area can't hide a damaged object.
     /// No pixel may change its alpha noticeably.
     /// </remarks>
@@ -52,6 +58,24 @@ public static class PixelComparison
         }
 
         if ((double)alphaErrorSum / visiblePixels > 3)
+        {
+            return false;
+        }
+
+        // Per pixel: dithering grain is averaged by the eye only up to a point; a grainy smooth photo must fail
+        double pixelError = 0;
+
+        for (var i = 0; i < original.Length; i += 4)
+        {
+            var a1 = original[i + 3] / 255.0;
+            var a2 = candidate[i + 3] / 255.0;
+
+            pixelError += (Math.Abs(original[i] * a1 - candidate[i] * a2)
+                + Math.Abs(original[i + 1] * a1 - candidate[i + 1] * a2)
+                + Math.Abs(original[i + 2] * a1 - candidate[i + 2] * a2)) / 3;
+        }
+
+        if (pixelError / visiblePixels > maxMeanColorError * PixelErrorFactor)
         {
             return false;
         }

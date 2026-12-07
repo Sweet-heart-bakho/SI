@@ -245,7 +245,8 @@ public static class PaletteQuantizer
             var db = (pb - (int)(c & 0xFF) * ca) / 255;
             var da = a - ca;
 
-            var distance = (long)dr * dr + (long)dg * dg + (long)db * db + 2L * da * da;
+            // Alpha errors are weighted heavily: a wrong alpha on an antialiased edge is a visible step
+            var distance = (long)dr * dr + (long)dg * dg + (long)db * db + 16L * da * da;
 
             if (distance < bestDistance)
             {

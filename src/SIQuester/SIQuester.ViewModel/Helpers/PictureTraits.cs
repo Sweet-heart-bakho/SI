@@ -25,6 +25,20 @@ public sealed record PictureTraits(bool IsGraphics, bool IsDark)
     public const int FlatTolerance = 3;
 
     /// <summary>
+    /// Minimum share of neighboring pixels with a sharp edge between them for the picture to be graphics.
+    /// </summary>
+    /// <remarks>
+    /// A smooth photo downscaled to screen size also has many "flat" neighbors (its grain averages out),
+    /// but no sharp edges: they come from text, lines and UI elements.
+    /// </remarks>
+    public const double GraphicsSharpShare = 0.005;
+
+    /// <summary>
+    /// Minimum channel difference of neighbors that counts as a sharp edge.
+    /// </summary>
+    public const int SharpEdge = 64;
+
+    /// <summary>
     /// Average brightness (0…255) below which the picture is dark.
     /// </summary>
     public const int DarkLuminance = 60;
@@ -34,7 +48,7 @@ public sealed record PictureTraits(bool IsGraphics, bool IsDark)
     /// </summary>
     public static PictureTraits Analyze(byte[] bgra, int width, int height)
     {
-        long pairs = 0, flatPairs = 0;
+        long pairs = 0, flatPairs = 0, sharpPairs = 0;
         long visible = 0;
         double luminance = 0;
 
@@ -58,11 +72,17 @@ public sealed record PictureTraits(bool IsGraphics, bool IsDark)
                 {
                     pairs++;
 
-                    if (Math.Abs(bgra[i] - bgra[i + 4]) <= FlatTolerance
-                        && Math.Abs(bgra[i + 1] - bgra[i + 5]) <= FlatTolerance
-                        && Math.Abs(bgra[i + 2] - bgra[i + 6]) <= FlatTolerance)
+                    var difference = Math.Max(
+                        Math.Abs(bgra[i] - bgra[i + 4]),
+                        Math.Max(Math.Abs(bgra[i + 1] - bgra[i + 5]), Math.Abs(bgra[i + 2] - bgra[i + 6])));
+
+                    if (difference <= FlatTolerance)
                     {
                         flatPairs++;
+                    }
+                    else if (difference >= SharpEdge)
+                    {
+                        sharpPairs++;
                     }
                 }
             }
@@ -74,7 +94,7 @@ public sealed record PictureTraits(bool IsGraphics, bool IsDark)
         }
 
         return new PictureTraits(
-            pairs > 0 && (double)flatPairs / pairs >= GraphicsFlatShare,
+            pairs > 0 && (double)flatPairs / pairs >= GraphicsFlatShare && (double)sharpPairs / pairs >= GraphicsSharpShare,
             luminance / visible < DarkLuminance);
     }
 }
