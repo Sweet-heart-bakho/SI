@@ -11,6 +11,11 @@ namespace SIQuester.Helpers;
 /// <summary>
 /// Makes pictures fit the SIGame size limit (1 MB) with the built-in WPF (WIC) codecs. Audio and video are not compressed.
 /// </summary>
+/// <remarks>
+/// The limit is a hard one: a package with quality control does not accept a larger file, so a file that is
+/// only slightly larger is still compressed. The search starts from the full screen size and the highest quality,
+/// so such a file loses almost nothing.
+/// </remarks>
 internal static class MediaShrinker
 {
     /// <summary>
@@ -38,17 +43,17 @@ internal static class MediaShrinker
     private const int MinPhotoJpegQuality = 70;
 
     /// <summary>
+    /// Minimum JPEG quality for dark photos: smooth dark areas show banding and blocks earlier.
+    /// </summary>
+    private const int MinDarkPhotoJpegQuality = 80;
+
+    /// <summary>
     /// Minimum JPEG quality for graphics (text, screenshots, diagrams): WPF always uses 4:2:0 chroma subsampling,
     /// so lower qualities blur colored text and thin lines.
     /// </summary>
     private const int MinGraphicsJpegQuality = 85;
 
     private const int MaxJpegQuality = 92;
-
-    /// <summary>
-    /// A picture with no more unique colors than this is treated as graphics, not a photo.
-    /// </summary>
-    private const int GraphicsColorLimit = 4096;
 
     /// <summary>
     /// Pictures whose every pixel has at least this alpha are treated as opaque (flattened onto black).
@@ -59,6 +64,12 @@ internal static class MediaShrinker
     /// Maximum average color error (0…255 per channel) for a 256-color palette version to be accepted.
     /// </summary>
     private const double MaxPaletteColorError = 2.5;
+
+    /// <summary>
+    /// CMYK profile shipped with Windows (U.S. Web Coated SWOP): used for CMYK pictures without their own profile.
+    /// </summary>
+    private static readonly string SystemCmykProfile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.System), "spool", "drivers", "color", "RSWOP.icm");
 
     /// <summary>
     /// Returns a compressed copy that fits <paramref name="maxBytes" />, or null when it can't be done
@@ -80,44 +91,37 @@ internal static class MediaShrinker
     /// </summary>
     private static string? ShrinkImage(string path, long maxBytes)
     {
-        byte[] original;
-
         try
         {
-            // FileStream-based reading: no Uri parsing of paths with '#', '%' and so on
-            original = File.ReadAllBytes(path);
-        }
-        catch
-        {
-            return null;
-        }
+            // FileStream: no Uri parsing of paths with '#', '%' and so on, and the file is not loaded into memory
+            // as a whole: the header check seeks over the chunks, the decoder reads what it needs
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 64 * 1024);
 
-        if (original.LongLength <= maxBytes)
-        {
-            return null; // Fits already: re-encoding could only lose quality
-        }
+            if (stream.Length <= maxBytes)
+            {
+                return null; // Fits already: re-encoding could only lose quality
+            }
 
-        // The real format, not the extension: GIF saved as .jpg, APNG, animated WebP etc.
-        var info = ImageFileInfo.Read(original);
+            // The real format, not the extension: GIF saved as .jpg, APNG, animated WebP etc.
+            var info = ImageFileInfo.Read(stream);
 
-        if (info.IsAnimated)
-        {
-            return null; // Re-encoding one frame would destroy the animation
-        }
+            if (info.IsAnimated)
+            {
+                return null; // Re-encoding one frame would destroy the animation
+            }
 
-        try
-        {
-            using var stream = new MemoryStream(original, false);
+            stream.Position = 0;
 
-            // IgnoreColorProfile: pixels stay in the original color space, and its ICC profile is written
-            // to the new file (see Encode), so no color conversion happens at all.
-            // CacheOption.None: the picture is decoded on demand and scaled down on the fly,
-            // so a full-size copy of a huge photo is never kept in memory
+            // IgnoreColorProfile: RGB pixels stay in the original color space, and its ICC profile is written
+            // to the new file (see Encode), so no color conversion happens at all
             var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
 
-            if (decoder.Frames.Count == 0 || decoder.Frames.Count > 1 && decoder is GifBitmapDecoder)
+            // Several frames are fine only for icons and multi-page TIFF. For any other format (GIF, WebP or HEIF
+            // through system codecs) it is an animation that the header check did not see
+            if (decoder.Frames.Count == 0
+                || decoder.Frames.Count > 1 && info.Container is not (ImageContainer.Ico or ImageContainer.Tiff))
             {
-                return null; // no picture / animation that the header check did not see
+                return null;
             }
 
             var frame = PickMainFrame(decoder.Frames);
@@ -127,12 +131,14 @@ internal static class MediaShrinker
             var orientation = info.ExifOrientation != 1 || info.Container is not (ImageContainer.Jpeg or ImageContainer.Tiff)
                 ? info.ExifOrientation
                 : ReadExifOrientation(frame);
-            var source = ApplyExifOrientation(frame, orientation);
+
+            // The picture is decoded once, straight to screen size; later downscale steps start from this copy
+            var image = RenderFitted(frame, orientation);
 
             // A lossless original (screenshot, drawing) is worth trying as lossless PNG first
             var isLosslessSource = info.Container is ImageContainer.Png or ImageContainer.Bmp or ImageContainer.Gif or ImageContainer.Tiff;
 
-            var result = Compress(source, maxBytes, isLosslessSource, colorContexts);
+            var result = Compress(image, maxBytes, isLosslessSource, colorContexts);
 
             if (result == null)
             {
@@ -149,41 +155,109 @@ internal static class MediaShrinker
         }
     }
 
+    /// <summary>
+    /// Decodes the frame turned by its EXIF orientation and fitted into the screen frame
+    /// (a vertical photo gets 1080 px in height, not 1920).
+    /// </summary>
+    private static Pixels RenderFitted(BitmapFrame frame, int orientation)
+    {
+        var width = orientation >= 5 ? frame.PixelHeight : frame.PixelWidth;
+        var height = orientation >= 5 ? frame.PixelWidth : frame.PixelHeight;
+        var scale = Math.Min(1.0, Math.Min((double)MaxWidth / width, (double)MaxHeight / height));
+
+        if (frame.Format == PixelFormats.Cmyk32)
+        {
+            // A plain CMYK → RGB conversion makes colors oversaturated: use the picture's own profile
+            // or the standard one. The new file is sRGB
+            var converted = ConvertCmykToSrgb(frame);
+
+            if (converted != null)
+            {
+                try
+                {
+                    return Pixels.From(Scale(ApplyExifOrientation(converted, orientation), scale));
+                }
+                catch
+                {
+                    // The profile can't be applied: plain conversion below
+                }
+            }
+        }
+
+        return Pixels.From(Scale(ApplyExifOrientation(frame, orientation), scale));
+    }
+
+    private static BitmapSource? ConvertCmykToSrgb(BitmapFrame frame)
+    {
+        ColorContext? cmykProfile = null;
+
+        try
+        {
+            if (frame.ColorContexts is { Count: > 0 } contexts)
+            {
+                cmykProfile = contexts[0];
+            }
+        }
+        catch
+        {
+            // Broken embedded profile
+        }
+
+        try
+        {
+            if (cmykProfile == null && File.Exists(SystemCmykProfile))
+            {
+                cmykProfile = new ColorContext(new Uri(SystemCmykProfile));
+            }
+
+            return cmykProfile == null
+                ? null
+                : new ColorConvertedBitmap(frame, cmykProfile, new ColorContext(PixelFormats.Bgra32), PixelFormats.Bgra32);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static (byte[] Data, string Extension)? Compress(
-        BitmapSource source,
+        Pixels fitted,
         long maxBytes,
         bool isLosslessSource,
         ReadOnlyCollection<ColorContext>? colorContexts)
     {
-        var width = source.PixelWidth;
-        var height = source.PixelHeight;
-
-        // Fit into the screen frame (a vertical photo gets 1080 px in height, not 1920)
-        var scale = Math.Min(1.0, Math.Min((double)MaxWidth / width, (double)MaxHeight / height));
-        var minScale = Math.Min(scale, (double)MinLongSide / Math.Max(width, height));
-
-        var image = Render(source, scale);
-
-        // The picture is analyzed once, at screen size (not at its original size: less memory)
-        var minAlpha = image.GetMinAlpha();
+        var minAlpha = fitted.GetMinAlpha();
 
         // Almost opaque (alpha 250…254, e.g. a photo exported with an alpha channel): flatten it onto black.
         // The difference is invisible, there is no fringe, and the picture can be a full-size JPEG
-        var flatten = minAlpha is >= NearlyOpaqueAlpha and < 255;
+        if (minAlpha is >= NearlyOpaqueAlpha and < 255)
+        {
+            fitted.Flatten();
+        }
+
         var hasTransparency = minAlpha < NearlyOpaqueAlpha;
 
-        if (flatten)
+        // The picture is analyzed once, at screen size (not at its original size: less memory)
+        var traits = PictureTraits.Analyze(fitted.Data, fitted.Width, fitted.Height);
+
+        var minJpegQuality = traits.IsGraphics ? MinGraphicsJpegQuality
+            : traits.IsDark ? MinDarkPhotoJpegQuality
+            : MinPhotoJpegQuality;
+
+        var state = new CompressionState(maxBytes, colorContexts)
         {
-            image.Flatten();
-        }
-        var colorCount = image.CountColors(GraphicsColorLimit + 1);
-        var isGraphics = colorCount <= GraphicsColorLimit;
+            TryLosslessPng = traits.IsGraphics || isLosslessSource,
+            TryPalette = hasTransparency || traits.IsGraphics,
+            MinJpegQuality = minJpegQuality,
+        };
+
+        var minScale = Math.Min(1.0, (double)MinLongSide / Math.Max(fitted.Width, fitted.Height));
+        var scale = 1.0;
+        var image = fitted;
 
         while (true)
         {
-            var data = hasTransparency
-                ? EncodeWithTransparency(image, maxBytes, colorContexts)
-                : EncodeOpaque(image, maxBytes, isGraphics, isLosslessSource, colorContexts);
+            var data = hasTransparency ? EncodeWithTransparency(image, state) : EncodeOpaque(image, state);
 
             if (data != null)
             {
@@ -196,73 +270,115 @@ internal static class MediaShrinker
             }
 
             scale = Math.Max(minScale, scale * ScaleStep);
-            image = Render(source, scale);
-
-            if (flatten)
-            {
-                image.Flatten();
-            }
+            image = Pixels.From(Scale(fitted.ToBitmap(), scale));
         }
+    }
+
+    /// <summary>
+    /// Settings and findings shared by the downscale steps.
+    /// </summary>
+    private sealed class CompressionState(long maxBytes, ReadOnlyCollection<ColorContext>? colorContexts)
+    {
+        public long MaxBytes { get; } = maxBytes;
+
+        public ReadOnlyCollection<ColorContext>? ColorContexts { get; } = colorContexts;
+
+        public bool TryLosslessPng { get; init; }
+
+        /// <summary>
+        /// Turned off when the palette version did not look like the original: a smaller copy of the same picture
+        /// would most likely fail too, and the check is expensive.
+        /// </summary>
+        public bool TryPalette { get; set; }
+
+        public int MinJpegQuality { get; init; }
     }
 
     /// <summary>
     /// PNG keeps the transparency: full color first, then a 256-color palette (several times smaller).
     /// </summary>
-    private static (byte[], string)? EncodeWithTransparency(Pixels image, long maxBytes, ReadOnlyCollection<ColorContext>? colorContexts)
+    private static (byte[], string)? EncodeWithTransparency(Pixels image, CompressionState state)
     {
-        var png = Encode(() => new PngBitmapEncoder(), image.ToBitmap(), colorContexts);
+        var png = Encode(() => new PngBitmapEncoder(), image.ToBitmap(), state.ColorContexts);
 
-        if (png.Length <= maxBytes)
+        if (png.Length <= state.MaxBytes)
         {
             return (png, ".png");
         }
 
-        var palette = EncodePalettePng(image, colorContexts);
-
-        return palette != null && palette.Length <= maxBytes ? (palette, ".png") : null;
+        var palette = TryEncodePalettePng(image, state);
+        return palette != null ? (palette, ".png") : null;
     }
 
     /// <summary>
     /// Graphics and lossless originals: lossless PNG first. Graphics: then a 256-color palette PNG if it looks the same.
     /// Then JPEG.
     /// </summary>
-    /// <remarks>
-    /// Screenshots get tens of thousands of colors from antialiased text, so they are not "graphics" by the color count,
-    /// but a PNG original still often fits as lossless PNG at screen size.
-    /// </remarks>
-    private static (byte[], string)? EncodeOpaque(
-        Pixels image,
-        long maxBytes,
-        bool isGraphics,
-        bool isLosslessSource,
-        ReadOnlyCollection<ColorContext>? colorContexts)
+    private static (byte[], string)? EncodeOpaque(Pixels image, CompressionState state)
     {
-        var bitmap = image.ToBitmap();
-        var opaque = new FormatConvertedBitmap(bitmap, PixelFormats.Bgr24, null, 0);
+        var opaque = new FormatConvertedBitmap(image.ToBitmap(), PixelFormats.Bgr24, null, 0);
 
-        if (isGraphics || isLosslessSource)
+        if (state.TryLosslessPng)
         {
-            var png = Encode(() => new PngBitmapEncoder(), opaque, colorContexts);
+            var png = Encode(() => new PngBitmapEncoder(), opaque, state.ColorContexts);
 
-            if (png.Length <= maxBytes)
+            if (png.Length <= state.MaxBytes)
             {
                 return (png, ".png");
             }
         }
 
-        if (isGraphics)
-        {
-            var palette = EncodePalettePng(image, colorContexts);
+        var palette = TryEncodePalettePng(image, state);
 
-            if (palette != null && palette.Length <= maxBytes)
-            {
-                return (palette, ".png");
-            }
+        if (palette != null)
+        {
+            return (palette, ".png");
         }
 
-        var jpeg = EncodeBestJpeg(opaque, maxBytes, isGraphics ? MinGraphicsJpegQuality : MinPhotoJpegQuality, colorContexts);
-
+        var jpeg = EncodeBestJpeg(opaque, state.MaxBytes, state.MinJpegQuality, state.ColorContexts);
         return jpeg != null ? (jpeg, ".jpg") : null;
+    }
+
+    /// <summary>
+    /// 8-bit palette PNG (up to 256 colors, each with its own alpha, so soft edges and shadows survive).
+    /// Exact when the picture has no more than 256 colors; otherwise accepted only if it looks the same as the original.
+    /// </summary>
+    /// <returns>Encoded picture or null when it does not fit or differs noticeably.</returns>
+    private static byte[]? TryEncodePalettePng(Pixels image, CompressionState state)
+    {
+        if (!state.TryPalette)
+        {
+            return null;
+        }
+
+        var quantized = PaletteQuantizer.Quantize(image.Data, image.Width, image.Height);
+
+        var colors = quantized.Palette
+            .Select(c => Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c))
+            .ToList();
+
+        var indexed = BitmapSource.Create(
+            image.Width,
+            image.Height,
+            96,
+            96,
+            PixelFormats.Indexed8,
+            new BitmapPalette(colors),
+            quantized.Indices,
+            image.Width);
+
+        var png = Encode(() => new PngBitmapEncoder(), indexed, state.ColorContexts);
+
+        // Check what was actually written (palette transparency included), not what was meant to be written
+        var decoded = Pixels.From(BitmapDecoder.Create(new MemoryStream(png), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0]);
+
+        if (!PixelComparison.LooksLike(image.Data, decoded.Data, image.Width, image.Height, MaxPaletteColorError))
+        {
+            state.TryPalette = false;
+            return null;
+        }
+
+        return png.Length <= state.MaxBytes ? png : null;
     }
 
     /// <summary>
@@ -305,33 +421,6 @@ internal static class MediaShrinker
         Encode(() => new JpegBitmapEncoder { QualityLevel = quality }, frame, colorContexts);
 
     /// <summary>
-    /// 8-bit palette PNG (up to 256 colors, with transparency). Exact when the picture has no more than 256 colors;
-    /// otherwise WIC builds an adaptive palette, and the result is accepted only if it looks the same.
-    /// </summary>
-    /// <returns>Encoded picture or null when the palette version differs noticeably.</returns>
-    private static byte[]? EncodePalettePng(Pixels image, ReadOnlyCollection<ColorContext>? colorContexts)
-    {
-        var bitmap = image.ToBitmap();
-        var exactColors = image.GetColors(256);
-
-        var palette = exactColors != null
-            ? new BitmapPalette(exactColors)
-            : new BitmapPalette(bitmap, 256);
-
-        var indexed = new FormatConvertedBitmap(bitmap, PixelFormats.Indexed8, palette, 0);
-
-        // Some WIC versions build an opaque palette or dither too much: compare with the original
-        var check = Pixels.From(indexed);
-
-        if (!image.LooksLike(check, MaxPaletteColorError))
-        {
-            return null;
-        }
-
-        return Encode(() => new PngBitmapEncoder(), indexed, colorContexts);
-    }
-
-    /// <summary>
     /// The largest frame: for .ico and multi-page .tiff the first frame may be a tiny icon.
     /// </summary>
     private static BitmapFrame PickMainFrame(ReadOnlyCollection<BitmapFrame> frames)
@@ -352,6 +441,7 @@ internal static class MediaShrinker
     private static ReadOnlyCollection<ColorContext>? GetColorContexts(BitmapFrame frame)
     {
         // The new file is always RGB: a CMYK or gray profile would describe other pixels
+        // (CMYK pictures are converted to sRGB with their profile instead)
         var format = frame.Format;
 
         if (format == PixelFormats.Cmyk32
@@ -412,14 +502,8 @@ internal static class MediaShrinker
         return transform == null ? source : new TransformedBitmap(source, transform);
     }
 
-    private static Pixels Render(BitmapSource source, double scale)
-    {
-        BitmapSource scaled = scale < 0.999
-            ? new TransformedBitmap(source, new ScaleTransform(scale, scale))
-            : source;
-
-        return Pixels.From(scaled);
-    }
+    private static BitmapSource Scale(BitmapSource source, double scale) =>
+        scale < 0.999 ? new TransformedBitmap(source, new ScaleTransform(scale, scale)) : source;
 
     /// <summary>
     /// Encodes the picture and keeps its ICC color profile, so colors of P3 / Adobe RGB photos don't fade.
@@ -465,15 +549,19 @@ internal static class MediaShrinker
     /// </summary>
     private sealed class Pixels
     {
-        private readonly int _width;
-        private readonly int _height;
-        private readonly byte[] _data;
+        public int Width { get; }
+
+        public int Height { get; }
+
+        public byte[] Data { get; }
+
+        private BitmapSource? _bitmap;
 
         private Pixels(int width, int height, byte[] data)
         {
-            _width = width;
-            _height = height;
-            _data = data;
+            Width = width;
+            Height = height;
+            Data = data;
         }
 
         public static Pixels From(BitmapSource source)
@@ -485,11 +573,18 @@ internal static class MediaShrinker
             return new Pixels(bgra.PixelWidth, bgra.PixelHeight, data);
         }
 
+        /// <summary>
+        /// The pixels as a bitmap (created once, reused by all encodings of this size).
+        /// </summary>
         public BitmapSource ToBitmap()
         {
-            var bitmap = BitmapSource.Create(_width, _height, 96, 96, PixelFormats.Bgra32, null, _data, _width * 4);
-            bitmap.Freeze();
-            return bitmap;
+            if (_bitmap == null)
+            {
+                _bitmap = BitmapSource.Create(Width, Height, 96, 96, PixelFormats.Bgra32, null, Data, Width * 4);
+                _bitmap.Freeze();
+            }
+
+            return _bitmap;
         }
 
         /// <summary>
@@ -499,11 +594,11 @@ internal static class MediaShrinker
         {
             byte min = 255;
 
-            for (var i = 3; i < _data.Length && min > 0; i += 4)
+            for (var i = 3; i < Data.Length && min > 0; i += 4)
             {
-                if (_data[i] < min)
+                if (Data[i] < min)
                 {
-                    min = _data[i];
+                    min = Data[i];
                 }
             }
 
@@ -515,86 +610,22 @@ internal static class MediaShrinker
         /// </summary>
         public void Flatten()
         {
-            for (var i = 0; i < _data.Length; i += 4)
+            for (var i = 0; i < Data.Length; i += 4)
             {
-                var alpha = _data[i + 3];
+                var alpha = Data[i + 3];
 
                 if (alpha == 255)
                 {
                     continue;
                 }
 
-                _data[i] = (byte)(_data[i] * alpha / 255);
-                _data[i + 1] = (byte)(_data[i + 1] * alpha / 255);
-                _data[i + 2] = (byte)(_data[i + 2] * alpha / 255);
-                _data[i + 3] = 255;
-            }
-        }
-
-        /// <summary>
-        /// Counts unique colors (with alpha), stopping at <paramref name="limit" />.
-        /// </summary>
-        public int CountColors(int limit)
-        {
-            var colors = new HashSet<int>();
-
-            for (var i = 0; i < _data.Length && colors.Count < limit; i += 4)
-            {
-                colors.Add(BitConverter.ToInt32(_data, i));
+                Data[i] = (byte)(Data[i] * alpha / 255);
+                Data[i + 1] = (byte)(Data[i + 1] * alpha / 255);
+                Data[i + 2] = (byte)(Data[i + 2] * alpha / 255);
+                Data[i + 3] = 255;
             }
 
-            return colors.Count;
-        }
-
-        /// <summary>
-        /// All colors of the picture, or null when there are more than <paramref name="limit" />.
-        /// </summary>
-        public IList<Color>? GetColors(int limit)
-        {
-            var colors = new HashSet<int>();
-
-            for (var i = 0; i < _data.Length; i += 4)
-            {
-                if (colors.Add(BitConverter.ToInt32(_data, i)) && colors.Count > limit)
-                {
-                    return null;
-                }
-            }
-
-            return colors
-                .Select(c => Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c))
-                .ToList();
-        }
-
-        /// <summary>
-        /// Same size, no visible transparency changes and a small average color error.
-        /// </summary>
-        public bool LooksLike(Pixels other, double maxColorError)
-        {
-            if (other._width != _width || other._height != _height)
-            {
-                return false;
-            }
-
-            long colorError = 0;
-            long alphaMismatches = 0;
-            long pixelCount = _data.Length / 4;
-
-            for (var i = 0; i < _data.Length; i += 4)
-            {
-                if (Math.Abs(_data[i + 3] - other._data[i + 3]) > 16)
-                {
-                    alphaMismatches++;
-                }
-
-                // The color of a fully transparent pixel is not visible
-                colorError += (Math.Abs(_data[i] - other._data[i])
-                    + Math.Abs(_data[i + 1] - other._data[i + 1])
-                    + Math.Abs(_data[i + 2] - other._data[i + 2])) * _data[i + 3] / 255;
-            }
-
-            return alphaMismatches <= pixelCount / 1000
-                && colorError <= maxColorError * 3 * pixelCount;
+            _bitmap = null;
         }
     }
 }

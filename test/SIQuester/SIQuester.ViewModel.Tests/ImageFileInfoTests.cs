@@ -46,11 +46,14 @@ internal sealed class ImageFileInfoTests
         });
     }
 
+    private const string PngExifAfterBrokenData = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpf///8ElEQVR4nGP8z4AATAxEcQAz0QEHOoQ+uAAAABplWElmTU0AKgAAAAgAAQESAAMAAAABAAgAAAAAAACGWDA0AAAAAElFTkSuQmCC";
+
     [TestCase(JpegOrientation6, 6)]
     [TestCase(PngOrientation8, 8)]
     [TestCase(WebPOrientation3, 3)]
     [TestCase(TiffOrientation5, 5)]
     [TestCase(StaticPng, 1)]
+    [TestCase(PngExifAfterBrokenData, 8)]
     public void Read_ShouldReadExifOrientation(string base64, int orientation)
     {
         Assert.That(ImageFileInfo.Read(Convert.FromBase64String(base64)).ExifOrientation, Is.EqualTo(orientation));
@@ -60,6 +63,8 @@ internal sealed class ImageFileInfoTests
     [TestCase("avis", true)]
     [TestCase("heic", false)]
     [TestCase("msf1", true)]
+    [TestCase("hevc", true)]
+    [TestCase("hevx", true)]
     public void Read_ShouldDetectHeifSequences(string brand, bool isAnimated)
     {
         // ftyp box: size, "ftyp", major brand, minor version, compatible brands
@@ -89,6 +94,10 @@ internal sealed class ImageFileInfoTests
         Assert.Multiple(() =>
         {
             Assert.That(ImageFileInfo.Read(truncated).Container, Is.EqualTo(ImageContainer.Gif));
+
+            // A broken file of a format that can be animated is left as is
+            Assert.That(ImageFileInfo.Read(truncated).IsAnimated, Is.True);
+            Assert.That(ImageFileInfo.Read(Convert.FromBase64String(StaticPng)[..40]).IsAnimated, Is.True);
             Assert.That(ImageFileInfo.Read(new byte[] { 1, 2, 3 }).Container, Is.EqualTo(ImageContainer.Unknown));
             Assert.That(ImageFileInfo.Read([]).Container, Is.EqualTo(ImageContainer.Unknown));
         });
