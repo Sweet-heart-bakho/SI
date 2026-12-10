@@ -99,6 +99,13 @@ public sealed class JoinFrames : FrameworkElement
             return;
         }
 
+        // Turned off in the settings: nothing to draw, nothing to compute
+        if (Visibility != Visibility.Visible)
+        {
+            _groups = new();
+            return;
+        }
+
         // Most lists have no joined items: skip the position math entirely (this runs after every layout pass)
         if (_groups.Count == 0 && !HasJoinedItems(_list))
         {
