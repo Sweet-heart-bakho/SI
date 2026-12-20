@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using SIQuester.ViewModel;
 using SIQuester.ViewModel.Contracts;
+using SIQuester.ViewModel.Helpers;
 using SIQuester.ViewModel.PlatformSpecific;
 using System.IO;
 using System.Windows;
@@ -75,38 +76,52 @@ public static class MediaExport
             return;
         }
 
-        var extension = Path.GetExtension(fileName);
-
-        var dialog = new SaveFileDialog
-        {
-            Title = UiText.MediaSaveAs,
-            FileName = Path.GetFileName(fileName),
-            Filter = string.IsNullOrEmpty(extension)
-                ? UiText.MediaAllFiles + "|*.*"
-                : $"{extension.TrimStart('.').ToUpperInvariant()} (*{extension})|*{extension}|{UiText.MediaAllFiles}|*.*",
-        };
-
-        if (dialog.ShowDialog(Application.Current.MainWindow) != true)
-        {
-            return;
-        }
-
         try
         {
-            if (media.GetStream != null)
+            // The name in the pack may have no extension or a wrong one: take the real format from the file contents
+            byte[] header;
+
+            using (var probe = OpenMedia(media))
             {
-                using var source = media.GetStream().Stream;
-                using var target = File.Create(dialog.FileName);
-                source.CopyTo(target);
+                header = MediaFileFormat.ReadHeader(probe);
             }
-            else
+
+            var suggestedName = MediaFileFormat.MakeSaveFileName(fileName, header, out var extension);
+
+            var dialog = new SaveFileDialog
             {
-                File.Copy(media.Uri, dialog.FileName, overwrite: true);
+                Title = UiText.MediaSaveAs,
+                FileName = suggestedName,
+                DefaultExt = extension,
+                AddExtension = true,
+                Filter = string.IsNullOrEmpty(extension)
+                    ? UiText.MediaAllFiles + "|*.*"
+                    : $"{extension.TrimStart('.').ToUpperInvariant()} (*{extension})|*{extension}|{UiText.MediaAllFiles}|*.*",
+            };
+
+            if (dialog.ShowDialog(Application.Current.MainWindow) != true)
+            {
+                return;
             }
+
+            var targetPath = dialog.FileName;
+
+            // "All files" lets the user type a name without an extension: the file would not open anywhere
+            if (extension.Length > 0 && Path.GetExtension(targetPath).Length == 0)
+            {
+                targetPath += extension;
+            }
+
+            using var source = OpenMedia(media);
+            using var target = File.Create(targetPath);
+            source.CopyTo(target);
         }
         catch (Exception exc)
         {
             PlatformManager.Instance.ShowExclamationMessage($"{UiText.MediaSaveError}: {exc.Message}");
         }
     }
+
+    private static Stream OpenMedia(IMedia media) =>
+        media.GetStream != null ? media.GetStream().Stream : File.OpenRead(media.Uri);
 }

@@ -4,6 +4,7 @@ using SIPackages.Models;
 using SIQuester.Model;
 using SIQuester.ViewModel.Contracts;
 using SIQuester.ViewModel.PlatformSpecific;
+using SIQuester.ViewModel.Helpers;
 using SIQuester.ViewModel.Properties;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -335,13 +336,31 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
 
             if (media.HasValue && media.Value.HasStream)
             {
-                var fileName = CurrentItem.Model.Value;
+                using var stream = media.Value.Stream!;
 
-                if (PlatformManager.Instance.ShowSaveUI(Resources.ExportMedia, "", null, ref fileName))
+                // The name in the pack may have no extension or a wrong one: take the real format from the file contents
+                var header = MediaFileFormat.ReadHeader(stream);
+                string? fileName = MediaFileFormat.MakeSaveFileName(CurrentItem.Model.Value, header, out var extension);
+
+                var filter = new Dictionary<string, string>();
+
+                if (extension.Length > 0)
                 {
-                    using var stream = media.Value.Stream!;
+                    filter[$"{extension.TrimStart('.').ToUpperInvariant()} (*{extension})"] = extension.TrimStart('.');
+                }
+
+                filter[UiText.MediaAllFiles] = "*";
+
+                if (PlatformManager.Instance.ShowSaveUI(Resources.ExportMedia, extension.TrimStart('.'), filter, ref fileName))
+                {
+                    if (extension.Length > 0 && Path.GetExtension(fileName).Length == 0)
+                    {
+                        fileName += extension;
+                    }
+
                     using var fileStream = File.Open(fileName, FileMode.Create, FileAccess.Write);
 
+                    fileStream.Write(header);
                     stream.CopyTo(fileStream);
                 }
             }
