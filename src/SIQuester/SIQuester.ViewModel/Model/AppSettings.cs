@@ -644,6 +644,25 @@ public sealed class AppSettings : INotifyPropertyChanged
         }
     }
 
+    private bool _normalizeAudioOnAdd = true;
+
+    /// <summary>
+    /// Bring added sounds to the same loudness (-16 LUFS) so that the tracks of a pack are not alternately quiet and loud.
+    /// </summary>
+    [DefaultValue(true)]
+    public bool NormalizeAudioOnAdd
+    {
+        get => _normalizeAudioOnAdd;
+        set
+        {
+            if (_normalizeAudioOnAdd != value)
+            {
+                _normalizeAudioOnAdd = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     private bool _showJoinFrames = true;
 
     /// <summary>
@@ -906,6 +925,7 @@ public sealed class AppSettings : INotifyPropertyChanged
         FontSize = defaultSettings.FontSize;
         AiProvider = defaultSettings.AiProvider;
         AutoCompressMedia = defaultSettings.AutoCompressMedia;
+        NormalizeAudioOnAdd = defaultSettings.NormalizeAudioOnAdd;
         ShowAssistant = defaultSettings.ShowAssistant;
         ShowJoinFrames = defaultSettings.ShowJoinFrames;
         GeminiModel = defaultSettings.GeminiModel;

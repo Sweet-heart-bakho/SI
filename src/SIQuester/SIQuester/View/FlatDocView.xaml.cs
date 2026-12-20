@@ -3,6 +3,7 @@ using SIPackages.Core;
 using SIPackages.Models;
 using SIQuester.Contracts;
 using SIQuester.Helpers;
+using SIQuester.ViewModel.Helpers;
 using SIQuester.Implementation;
 using SIQuester.Model;
 using SIQuester.ViewModel;
@@ -506,14 +507,14 @@ public partial class FlatDocView : UserControl
                             break;
 
                         default:
-                            foreach (var item in Quality.FileExtensions)
+                            // WAV, M4A, MOV… are accepted too: they are converted to MP3 / MP4 when added
+                            var mediaType = MediaConversion.TryGetCollectionName(fileExtension);
+
+                            if (mediaType != null)
                             {
-                                if (item.Value.Contains(fileExtension))
-                                {
-                                    TryImportMedia(e, longPathString, item.Key);
-                                    break;
-                                }
+                                TryImportMedia(e, longPathString, mediaType);
                             }
+
                             break;
                     }
                 }

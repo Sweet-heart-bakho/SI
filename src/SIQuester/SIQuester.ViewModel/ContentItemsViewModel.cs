@@ -492,20 +492,10 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
         }
     }
 
-    private static string? TryGetMediaType(string filePath)
-    {
-        var fileExtension = Path.GetExtension(filePath).ToLowerInvariant();
-
-        foreach (var item in Quality.FileExtensions)
-        {
-            if (item.Value.Contains(fileExtension))
-            {
-                return item.Key;
-            }
-        }
-
-        return null;
-    }
+    /// <summary>
+    /// WAV, M4A, MOV… are accepted too: they are converted to MP3 / MP4 when prepared.
+    /// </summary>
+    private static string? TryGetMediaType(string filePath) => MediaConversion.TryGetCollectionName(Path.GetExtension(filePath));
 
     public void TryImportMedia(string filePath)
     {

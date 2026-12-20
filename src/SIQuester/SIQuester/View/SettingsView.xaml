@@ -119,6 +119,9 @@
             <CheckBox IsChecked="{Binding Model.AutoCompressMedia}">
                 <TextBlock Text="{x:Static vm:UiText.AutoCompressMedia}" TextWrapping="Wrap" />
             </CheckBox>
+            <CheckBox IsChecked="{Binding Model.NormalizeAudioOnAdd}">
+                <TextBlock Text="{x:Static vm:UiText.NormalizeAudioOnAdd}" TextWrapping="Wrap" />
+            </CheckBox>
             <CheckBox Content="{x:Static lp:Resources.SetRightAnswerFromFileName}" IsChecked="{Binding Model.SetRightAnswerFromFileName}" />
             <CheckBox Content="{x:Static lp:Resources.AskToSetTagsOnSave}" IsChecked="{Binding Model.AskToSetTagsOnSave}" />
 

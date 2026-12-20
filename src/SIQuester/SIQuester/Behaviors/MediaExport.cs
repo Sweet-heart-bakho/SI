@@ -1,4 +1,4 @@
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 using SIQuester.ViewModel;
 using SIQuester.ViewModel.Contracts;
 using SIQuester.ViewModel.Helpers;
@@ -39,14 +39,24 @@ public static class MediaExport
 
         save.Click += (_, _) => Save(element.DataContext);
 
+        var editAudio = new MenuItem
+        {
+            Header = UiText.AudioEditMenu,
+            Icon = new TextBlock { Text = "\uE8C6", FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets") },
+        };
+
+        editAudio.Click += (_, _) => EditAudio(element.DataContext);
+
         var menu = new ContextMenu();
         menu.Items.Add(save);
+        menu.Items.Add(editAudio);
 
         // Only when there is a file to save (not for an external link or an empty logo)
         menu.Opened += async (_, _) =>
         {
             var context = element.DataContext;
             save.IsEnabled = TryGetMedia(context, out _, out _);
+            editAudio.Visibility = TryGetAudioFile(context, out _, out _) ? Visibility.Visible : Visibility.Collapsed;
 
             // Audio and video are loaded only when needed: on the first click the file may not be ready yet
             if (!save.IsEnabled && context is ContentItemViewModel { Model.IsRef: true } item)
@@ -65,6 +75,40 @@ public static class MediaExport
         };
 
         element.ContextMenu = menu;
+    }
+
+    /// <summary>
+    /// Finds the pack sound behind a question's audio item.
+    /// </summary>
+    private static bool TryGetAudioFile(object? context, out MediaStorageViewModel? storage, out MediaItemViewModel? file)
+    {
+        storage = null;
+        file = null;
+
+        if (context is not ContentItemViewModel item
+            || !item.Model.IsRef
+            || item.Model.Type != SIPackages.Core.ContentTypes.Audio
+            || item.Owner?.OwnerDocument is not QDocument document)
+        {
+            return false;
+        }
+
+        storage = document.Audio;
+        file = storage.Files.FirstOrDefault(f => f.Name == item.Model.Value);
+        return file != null;
+    }
+
+    private static void EditAudio(object? context)
+    {
+        if (!TryGetAudioFile(context, out var storage, out var file) || storage == null || file == null)
+        {
+            return;
+        }
+
+        if (storage.EditAudio(file) != null && context is ContentItemViewModel item)
+        {
+            item.ReloadMedia();
+        }
     }
 
     private static bool TryGetMedia(object? context, out IMedia? media, out string fileName)
