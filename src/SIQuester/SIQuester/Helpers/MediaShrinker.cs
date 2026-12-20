@@ -138,7 +138,7 @@ internal static class MediaShrinker
             // A lossless original (screenshot, drawing) is worth trying as lossless PNG first
             var isLosslessSource = info.Container is ImageContainer.Png or ImageContainer.Bmp or ImageContainer.Gif or ImageContainer.Tiff;
 
-            var result = Compress(image, maxBytes, isLosslessSource, colorContexts);
+            var result = Compress(image, maxBytes, isLosslessSource, info.Container is ImageContainer.Jpeg, colorContexts);
 
             if (result == null)
             {
@@ -224,6 +224,7 @@ internal static class MediaShrinker
         Pixels fitted,
         long maxBytes,
         bool isLosslessSource,
+        bool isJpegSource,
         ReadOnlyCollection<ColorContext>? colorContexts)
     {
         var minAlpha = fitted.GetMinAlpha();
@@ -247,7 +248,9 @@ internal static class MediaShrinker
         var state = new CompressionState(maxBytes, colorContexts)
         {
             TryLosslessPng = traits.IsGraphics || isLosslessSource,
-            TryPalette = hasTransparency || traits.IsGraphics,
+            // A JPEG original is a photo (or already lossy): a 256-color palette only loses colors there,
+            // and the flat areas and edges of a photo can be mistaken for graphics
+            TryPalette = hasTransparency || traits.IsGraphics && !isJpegSource,
             MinJpegQuality = minJpegQuality,
         };
 

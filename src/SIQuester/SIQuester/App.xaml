@@ -2957,19 +2957,19 @@
                             SelectedValue="{Binding TypeChoice}"
                             VerticalAlignment="Center">
                             <ComboBoxItem Tag="{x:Static pc:RoundTypes.Standart}">
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <TextBlock Text="&#xE80A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource Ui.Accent}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBlock Text="{x:Static lp:Resources.Table}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </ComboBoxItem>
                             <ComboBoxItem Tag="{x:Static pc:RoundTypes.Final}">
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <TextBlock Text="&#xE8FD;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource Ui.Accent}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBlock Text="{x:Static lp:Resources.ThemeList}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </ComboBoxItem>
                             <ComboBoxItem Tag="{x:Static vm:RoundViewModel.SpecialTypeChoice}">
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource Ui.Accent}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBlock Text="{x:Static lp:Resources.CustomRoundType}" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -2979,7 +2979,7 @@
                         <TextBox
                             Style="{StaticResource LightTextBox}"
                             Margin="8,0,0,0"
-                            MinWidth="120"
+                            MinWidth="190"
                             VerticalAlignment="Center"
                             Text="{Binding SpecialTypeName}"
                             ToolTip="{x:Static lp:Resources.CustomRoundTypeHint}"
