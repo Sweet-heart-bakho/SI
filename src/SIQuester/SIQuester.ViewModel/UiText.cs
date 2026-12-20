@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace SIQuester.ViewModel;
 
@@ -31,6 +31,32 @@ public static class UiText
     public static string ShowJoinFrames => T("Обводить рамкой элементы, объединённые для совместного показа", "Draw a frame around items joined to play together");
 
     public static string AutoCompressMedia => T("Автоматически сжимать картинки больше 1 МБ при добавлении", "Automatically compress pictures larger than 1 MB when adding them");
+
+    // Sound processing and conversion (Media Foundation)
+    public static string NormalizeAudioOnAdd => T("Выравнивать громкость звуков при добавлении (чтобы треки не были то тихими, то громкими)", "Even out the loudness of added sounds (so tracks are not alternately quiet and loud)");
+    public static string AudioEditMenu => T("Обрезать и выровнять громкость…", "Trim and even out loudness…");
+    public static string AudioEditTitle => T("Обрезать и выровнять громкость", "Trim and even out loudness");
+    public static string AudioEditHint => T("Выделите фрагмент мышью на волне или введите время. Двойной щелчок — весь файл.", "Select a fragment on the waveform with the mouse or type the time. Double-click selects the whole file.");
+    public static string AudioEditStart => T("Начало", "Start");
+    public static string AudioEditEnd => T("Конец", "End");
+    public static string AudioEditLength => T("Длительность", "Length");
+    public static string AudioEditNormalize => T("Выровнять громкость (−16 LUFS, как у остальных звуков пакета)", "Even out loudness (−16 LUFS, like other sounds of the pack)");
+    public static string AudioEditFadeIn => T("Плавное начало (0,5 с)", "Fade in (0.5 s)");
+    public static string AudioEditFadeOut => T("Плавное затухание (1,5 с)", "Fade out (1.5 s)");
+    public static string AudioEditListen => T("Прослушать", "Listen");
+    public static string AudioEditStop => T("Стоп", "Stop");
+    public static string AudioEditSave => T("Сохранить", "Save");
+    public static string AudioEditCancel => T("Отмена", "Cancel");
+    public static string AudioEditLoading => T("Читаю звук…", "Reading the sound…");
+    public static string AudioEditSaving => T("Сохраняю в MP3…", "Saving as MP3…");
+    public static string AudioEditLoudness => T("Громкость сейчас: {0:0.0} LUFS, будет: {1:0.0} LUFS ({2:+0.0;−0.0;0} дБ)", "Loudness now: {0:0.0} LUFS, will be: {1:0.0} LUFS ({2:+0.0;−0.0;0} dB)");
+    public static string AudioEditSilence => T("Звук слишком тихий, громкость не измерить", "The sound is too quiet to measure");
+    public static string AudioEditError => T("Не удалось обработать звук: {0}", "Could not process the sound: {0}");
+    public static string AudioEditTooShort => T("Фрагмент слишком короткий", "The fragment is too short");
+    public static string MediaNoAudioTrack => T("В файле нет звуковой дорожки", "The file has no audio track");
+    public static string MediaConverting => T("Перевожу «{0}» в {1}…", "Converting \"{0}\" to {1}…");
+    public static string MediaConvertError => T("Не удалось перевести «{0}» в {1}: {2}", "Could not convert \"{0}\" to {1}: {2}");
+    public static string MediaNormalizing => T("Выравниваю громкость «{0}»…", "Evening out the loudness of \"{0}\"…");
 
     // Saving media from the pack
     public static string MediaSaveAs => T("Сохранить как…", "Save as…");
