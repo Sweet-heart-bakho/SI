@@ -28,6 +28,8 @@ public static class UiText
     public static string TagsAdd => T("Добавить", "Add");
 
     // Media compression
+    public static string ShowJoinFrames => T("Обводить рамкой элементы, объединённые для совместного показа", "Draw a frame around items joined to play together");
+
     public static string AutoCompressMedia => T("Автоматически сжимать картинки больше 1 МБ при добавлении", "Automatically compress pictures larger than 1 MB when adding them");
 
     // Saving media from the pack

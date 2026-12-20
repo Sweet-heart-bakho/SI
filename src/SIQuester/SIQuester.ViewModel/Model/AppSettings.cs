@@ -644,6 +644,25 @@ public sealed class AppSettings : INotifyPropertyChanged
         }
     }
 
+    private bool _showJoinFrames = true;
+
+    /// <summary>
+    /// Draw a dashed frame around content items joined to play together ("join with next").
+    /// </summary>
+    [DefaultValue(true)]
+    public bool ShowJoinFrames
+    {
+        get => _showJoinFrames;
+        set
+        {
+            if (_showJoinFrames != value)
+            {
+                _showJoinFrames = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     private bool _showAssistant = false;
 
     /// <summary>
@@ -840,6 +859,7 @@ public sealed class AppSettings : INotifyPropertyChanged
         AiProvider = defaultSettings.AiProvider;
         AutoCompressMedia = defaultSettings.AutoCompressMedia;
         ShowAssistant = defaultSettings.ShowAssistant;
+        ShowJoinFrames = defaultSettings.ShowJoinFrames;
         QuestionBase = defaultSettings.QuestionBase;
         SearchForUpdates = defaultSettings.SearchForUpdates;
         RemoveLinks = defaultSettings.RemoveLinks;
