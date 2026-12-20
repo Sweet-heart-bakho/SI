@@ -398,7 +398,7 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
         }
     }
 
-    private void AddFile_Executed(object? arg)
+    private async void AddFile_Executed(object? arg)
     {
         var contentType = arg?.ToString();
 
@@ -409,7 +409,7 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
 
         try
         {
-            AddContentFile(contentType);
+            await AddContentFileAsync(contentType);
         }
         catch (Exception exc)
         {
@@ -453,10 +453,53 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
         }
     }
 
+    /// <summary>
+    /// Adds a media file (dropped or pasted) as a content item. A large picture is compressed in the background first.
+    /// </summary>
+    public async Task TryImportMediaAsync(string filePath)
+    {
+        var prepared = await PrepareMediaAsync(OwnerDocument, filePath);
+
+        if (prepared != null)
+        {
+            TryImportMedia(prepared.Value.File, prepared.Value.MediaType);
+        }
+    }
+
+    /// <summary>
+    /// Detects the media collection of the file and prepares the file for it (compresses a large picture
+    /// in the background).
+    /// </summary>
+    /// <returns>Prepared file and its media type, or null when the file is not a supported media file.</returns>
+    public static async Task<(PreparedMediaFile File, string MediaType)?> PrepareMediaAsync(QDocument? document, string filePath)
+    {
+        var mediaType = TryGetMediaType(filePath);
+
+        if (mediaType == null || document == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var prepared = await document.GetCollection(mediaType).PrepareFileAsync(filePath);
+            return (prepared, mediaType);
+        }
+        catch (Exception exc)
+        {
+            PlatformManager.Instance.ShowErrorMessage(exc.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// WAV, M4A, MOV… are accepted too: they are converted to MP3 / MP4 when prepared.
+    /// </summary>
+    private static string? TryGetMediaType(string filePath) => MediaConversion.TryGetCollectionName(Path.GetExtension(filePath));
+
     public void TryImportMedia(string filePath)
     {
-        // WAV, M4A, MOV… are accepted too: they are converted to MP3 / MP4 when added
-        var mediaType = MediaConversion.TryGetCollectionName(Path.GetExtension(filePath));
+        var mediaType = TryGetMediaType(filePath);
 
         if (mediaType != null)
         {
@@ -465,6 +508,22 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
     }
 
     public void TryImportMedia(string filePath, string mediaType)
+    {
+        try
+        {
+            var document = OwnerDocument ?? throw new InvalidOperationException("document is undefined");
+            TryImportMedia(document.GetCollection(mediaType).PrepareFile(filePath), mediaType);
+        }
+        catch (Exception exc)
+        {
+            PlatformManager.Instance.ShowErrorMessage(exc.Message);
+        }
+    }
+
+    /// <summary>
+    /// Adds a prepared media file as a content item.
+    /// </summary>
+    public void TryImportMedia(PreparedMediaFile file, string mediaType)
     {
         var contentType = CollectionNames.TryGetContentType(mediaType);
 
@@ -478,7 +537,7 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
             var document = OwnerDocument ?? throw new InvalidOperationException("document is undefined");
 
             var collection = document.GetCollection(mediaType);
-            var item = collection.AddFile(filePath, process: true);
+            var item = collection.AddFile(file);
 
             if (Count > 0 && string.IsNullOrWhiteSpace(this[^1].Model.Value))
             {
@@ -593,7 +652,7 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
         }
     }
 
-    private bool AddContentFile(string contentType)
+    private async Task<bool> AddContentFileAsync(string contentType)
     {
         QDocument? document;
 
@@ -613,13 +672,22 @@ public sealed class ContentItemsViewModel : ItemsViewModel<ContentItemViewModel>
         }
 
         var collection = document.GetCollectionByMediaType(contentType);
+        var files = collection.PickFiles(IsTopLevel);
+
+        if (files == null)
+        {
+            return false;
+        }
+
+        // Large pictures are compressed in the background before anything changes in the document
+        var preparedFiles = await collection.PrepareFilesAsync(files);
         var initialItemCount = collection.Files.Count;
 
         try
         {
             using var change = document.OperationsManager.BeginComplexChange();
 
-            collection.AddItem.Execute(IsTopLevel);
+            collection.AddFiles(preparedFiles);
 
             if (!collection.HasPendingChanges)
             {

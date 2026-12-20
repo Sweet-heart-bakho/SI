@@ -1051,49 +1051,14 @@ internal sealed class DesktopManager : PlatformManager, IPlatformService, IDispo
         }
     }
 
-    public override string? ConvertMedia(string filePath, string collectionName)
+    public override string? ConvertMedia(string filePath, string collectionName) => collectionName switch
     {
-        var isAudio = collectionName == CollectionNames.AudioStorageName;
+        CollectionNames.AudioStorageName => MediaProcessing.ConvertAudio(filePath, AppSettings.Default.NormalizeAudioOnAdd, CancellationToken.None),
+        CollectionNames.VideoStorageName => MediaProcessing.ConvertVideo(filePath, CancellationToken.None),
+        _ => null
+    };
 
-        if (!isAudio && collectionName != CollectionNames.VideoStorageName)
-        {
-            return null;
-        }
-
-        var format = isAudio ? "MP3" : "MP4";
-        var fileName = Path.GetFileName(filePath);
-
-        try
-        {
-            return ProgressRunner.Run(
-                string.Format(UiText.MediaConverting, fileName, format),
-                token => isAudio
-                    ? MediaProcessing.ConvertAudio(filePath, AppSettings.Default.NormalizeAudioOnAdd, token)
-                    : MediaProcessing.ConvertVideo(filePath, token));
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-        catch (Exception exc)
-        {
-            throw new InvalidOperationException(string.Format(UiText.MediaConvertError, fileName, format, exc.Message), exc);
-        }
-    }
-
-    public override string? NormalizeAudio(string filePath)
-    {
-        try
-        {
-            return ProgressRunner.Run(
-                string.Format(UiText.MediaNormalizing, Path.GetFileName(filePath)),
-                token => MediaProcessing.Normalize(filePath, token));
-        }
-        catch
-        {
-            return null; // keep the original sound if it can't be processed for any reason
-        }
-    }
+    public override string? NormalizeAudio(string filePath) => MediaProcessing.Normalize(filePath, CancellationToken.None);
 
     public override string? EditAudio(string filePath, string title)
     {

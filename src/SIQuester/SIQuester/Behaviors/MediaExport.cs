@@ -51,11 +51,27 @@ public static class MediaExport
         menu.Items.Add(save);
         menu.Items.Add(editAudio);
 
-        menu.Opened += (_, _) =>
+        // Only when there is a file to save (not for an external link or an empty logo)
+        menu.Opened += async (_, _) =>
         {
-            // Only when there is a file to save (not for an external link or an empty logo)
-            save.IsEnabled = TryGetMedia(element.DataContext, out _, out _);
-            editAudio.Visibility = TryGetAudioFile(element.DataContext, out _, out _) ? Visibility.Visible : Visibility.Collapsed;
+            var context = element.DataContext;
+            save.IsEnabled = TryGetMedia(context, out _, out _);
+            editAudio.Visibility = TryGetAudioFile(context, out _, out _) ? Visibility.Visible : Visibility.Collapsed;
+
+            // Audio and video are loaded only when needed: on the first click the file may not be ready yet
+            if (!save.IsEnabled && context is ContentItemViewModel { Model.IsRef: true } item)
+            {
+                try
+                {
+                    await item.LoadMediaAsync();
+                }
+                catch
+                {
+                    return; // the error is shown by the editor itself
+                }
+
+                save.IsEnabled = TryGetMedia(context, out _, out _);
+            }
         };
 
         element.ContextMenu = menu;

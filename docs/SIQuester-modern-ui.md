@@ -1,6 +1,6 @@
 # SIQuester: современный интерфейс и ИИ-помощник
 
-Этот форк обновляет внешний вид редактора паков **SIQuester** в стиле приложений Microsoft Office / Windows 11 и добавляет встроенного ИИ-помощника (Claude или ChatGPT). Формат файлов `.siq` не менялся, библиотека MahApps.Metro осталась на месте.
+Этот форк обновляет внешний вид редактора паков **SIQuester** в стиле приложений Microsoft Office / Windows 11 и добавляет встроенного ИИ-помощника (Claude, ChatGPT или Gemini). Формат файлов `.siq` не менялся, библиотека MahApps.Metro осталась на месте.
 
 Все изменения — только в проектах `src/SIQuester/SIQuester` и `src/SIQuester/SIQuester.ViewModel`.
 
@@ -145,7 +145,7 @@ SIGame ограничивает размер картинки 1 МБ. Раньш
 - **Громкость** считается по стандарту EBU R128 (ITU-R BS.1770) и приводится к −16 LUFS; пики не выше −1 dBFS (мягкий ограничитель), тихий звук поднимается не больше чем на 12 дБ, чтобы не вылез шум.
 - **Выравнивание при добавлении.** Галочка в «Параметрах» «Выравнивать громкость звуков при добавлении» (`AppSettings.NormalizeAudioOnAdd`, по умолчанию включена): каждый добавленный звук приводится к той же громкости. Если громкость и так в пределах ±1 дБ, файл не перекодируется.
 - **Перевод в MP3/MP4.** Звук WAV, M4A, AAC, WMA, FLAC, OGG и видео MOV, AVI, WMV, MKV, WebM, MPG и др. при добавлении (выбор файла, перетаскивание) переводятся в MP3 (192 кбит/с, для длинных — 128) и MP4 (H.264 + AAC, кадр не больше 1920×1080, битрейт подбирается под лимит 10 МБ). OGG/WebM открываются, только если в Windows стоят «Расширения для веб-мультимедиа» из Microsoft Store.
-- Долгие операции идут в фоне с окном «Отмена».
+- Перевод и выравнивание идут в фоне (как сжатие картинок), редактор при этом не зависает; ошибка перевода показывается сообщением, а файл тогда добавляется как есть.
 
 ## 13. Исправления поведения
 
@@ -195,6 +195,15 @@ SIGame ограничивает размер картинки 1 МБ. Раньш
 - **Чат ИИ:** в запрос не попадают пометки «(остановлено)» / «(ответ обрезан)» и вопросы, оставшиеся без ответа.
 - Подсказки кнопок «+» / «×» у ответов — на языке программы; убран дублирующийся код вставки из буфера обмена.
 
+### Что нового в 26.11.5
+
+- **Выгрузка медиа с правильным форматом:** «Сохранить как…» и «Выгрузить медиа…» определяют расширение (.mp3, .mp4 и т. д.) по содержимому файла, даже если в паке у файла его нет. «Сохранить как…» доступно с первого щелчка, в том числе у ещё не загруженного аудио и видео (`Behaviors/MediaExport.cs`).
+- **Новое сжатие картинок** (`Helpers/MediaShrinker.cs`): картинка вписывается в 1920×1080, цветовой профиль и поворот с телефона учитываются. Графика и скриншоты сохраняются в PNG без потерь, если помещаются в 1 МБ; фото — в JPEG с подбором качества. Сжатие идёт в фоне, редактор не подвисает.
+- **Рамка объединённых элементов** не съезжает при прокрутке и сворачивании, окрашена в цвет акцента и выключается в «Параметрах» (`AppSettings.ShowJoinFrames`).
+- **Тип раунда «Особый…»** со своим названием — в списке типов рядом с «Таблица» и «Список тем».
+- **Gemini (Google)** — третий ИИ-помощник (`Services/GeminiAssistant.cs`). Ключ и модель задаются в «Параметрах → ИИ-помощник», ключ хранится зашифрованным.
+- **Steam без дубликатов:** если пакет уже опубликован, при выкладке выбирается он, а не создаётся второй.
+
 ## 14. Локализация
 
 - Все новые надписи собраны в `SIQuester.ViewModel/UiText.cs` в двух вариантах — русском и английском — и переключаются вместе с языком программы.
@@ -220,6 +229,7 @@ SIGame ограничивает размер картинки 1 МБ. Раньш
 | `SIQuester.ViewModel/AssistantChatViewModel.cs` | логика чата |
 | `SIQuester.ViewModel/Services/ClaudeAssistant.cs` | Claude API |
 | `SIQuester.ViewModel/Services/GptAssistant.cs` | чат ChatGPT |
+| `SIQuester.ViewModel/Services/GeminiAssistant.cs` | Gemini API |
 | `SIQuester.ViewModel/UiText.cs` | новые тексты RU/EN |
 
 **Изменённые:** `App.xaml(.cs)`, `MainWindow.xaml(.cs)`, `View/DocumentView.xaml(.cs)`, `View/MenuDictionary.xaml`, `View/SelectTagsView.xaml`, `View/SettingsView.xaml`, `Behaviors/PlacementManager.cs`, `Behaviors/SmartMenuManager.cs`, `Helpers/SettingsHelper.cs`, `Implementation/DesktopManager.cs`, а в ViewModel — `PlatformSpecific/PlatformManager.cs`, `Workspaces/Sidebar/MediaStorageViewModel.cs`, — `AnswersViewModel.cs`, `ContentItemsViewModel.cs`, `Helpers/QuestionExtensions.cs`, `Items/PackageViewModel.cs`, `Items/QuestionViewModel.cs`, `Items/ThemeViewModel.cs`, `LinksViewModel.cs`, `Model/AppSettings.cs`, `Model/Enums.cs`, `Services/QuestionsGenerator.cs`, `Workspaces/MainViewModel.cs`, `Workspaces/QDocument.cs`, `SIQuester.ViewModel.csproj` (+ пакет `Anthropic`).

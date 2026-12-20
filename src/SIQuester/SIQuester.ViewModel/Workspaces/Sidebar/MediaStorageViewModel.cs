@@ -695,21 +695,160 @@ public sealed class MediaStorageViewModel : WorkspaceViewModel
         }
     }
 
-    private void AddItem_Executed(object? arg)
+    private async void AddItem_Executed(object? arg)
     {
         var multiselect = arg is not bool b || b;
-        var files = PlatformManager.Instance.ShowMediaOpenUI(_name, !_document.Package.HasQualityControl, multiselect);
+        var files = PickFiles(multiselect);
 
         if (files == null)
         {
             return;
         }
 
+        AddFiles(await PrepareFilesAsync(files));
+    }
+
+    /// <summary>
+    /// Asks the user to pick media files of this collection.
+    /// </summary>
+    /// <returns>Picked files or null when cancelled.</returns>
+    public string[]? PickFiles(bool multiselect = true) =>
+        PlatformManager.Instance.ShowMediaOpenUI(_name, !_document.Package.HasQualityControl, multiselect);
+
+    /// <summary>
+    /// Prepares files for adding (compresses those larger than the SIGame limit) in a background thread,
+    /// so the editor stays responsive. Files that need nothing are returned at once.
+    /// </summary>
+    public async Task<IReadOnlyList<PreparedMediaFile>> PrepareFilesAsync(IEnumerable<string> files)
+    {
+        var result = new List<PreparedMediaFile>();
+
+        foreach (var file in files)
+        {
+            result.Add(await PrepareFileAsync(file));
+        }
+
+        return result;
+    }
+
+    /// <inheritdoc cref="PrepareFilesAsync" />
+    /// <remarks>Sound and video SIGame doesn't play are converted to MP3 / MP4 here, and sounds are brought to the common loudness.</remarks>
+    public async Task<PreparedMediaFile> PrepareFileAsync(string file, string? name = null)
+    {
+        var processing = GetProcessing(file);
+
+        if (processing == MediaProcessing.None && !NeedsShrinking(file, out _))
+        {
+            return new PreparedMediaFile(file, name);
+        }
+
+        _document.IsProgress = true;
+
+        try
+        {
+            var prepared = new PreparedMediaFile(file, name);
+
+            if (processing != MediaProcessing.None)
+            {
+                prepared = await ProcessAsync(prepared, processing);
+            }
+
+            if (!NeedsShrinking(prepared.Path, out var maxBytes))
+            {
+                return prepared;
+            }
+
+            try
+            {
+                var shrunk = await Task.Run(() => PlatformManager.Instance.ShrinkMediaIfNeeded(prepared.Path, _name, maxBytes));
+                return CreatePreparedFile(prepared.Path, prepared.Name, shrunk);
+            }
+            catch (Exception exc)
+            {
+                _logger.LogWarning(exc, "Media compression error: {error}", exc.Message);
+                return prepared; // the file is added (and checked) as is
+            }
+        }
+        finally
+        {
+            _document.IsProgress = false;
+        }
+    }
+
+    private enum MediaProcessing
+    {
+        None,
+
+        /// <summary>
+        /// Convert to MP3 / MP4 (a format SIGame doesn't play).
+        /// </summary>
+        Convert,
+
+        /// <summary>
+        /// Bring the sound to the common loudness.
+        /// </summary>
+        Normalize
+    }
+
+    private MediaProcessing GetProcessing(string file)
+    {
+        if ((_name != CollectionNames.AudioStorageName && _name != CollectionNames.VideoStorageName) || !File.Exists(file))
+        {
+            return MediaProcessing.None;
+        }
+
+        var extension = Path.GetExtension(file).ToLowerInvariant();
+
+        if (!Quality.FileExtensions[_name].Contains(extension))
+        {
+            return MediaProcessing.Convert;
+        }
+
+        return _name == CollectionNames.AudioStorageName && AppSettings.Default.NormalizeAudioOnAdd
+            ? MediaProcessing.Normalize
+            : MediaProcessing.None;
+    }
+
+    /// <summary>
+    /// Converts or normalizes the file in a background thread.
+    /// </summary>
+    private async Task<PreparedMediaFile> ProcessAsync(PreparedMediaFile prepared, MediaProcessing processing)
+    {
+        var file = prepared.Path;
+
+        try
+        {
+            var processed = await Task.Run(() => processing == MediaProcessing.Convert
+                ? PlatformManager.Instance.ConvertMedia(file, _name)
+                : PlatformManager.Instance.NormalizeAudio(file));
+
+            return processed == null ? prepared : CreatePreparedFile(file, prepared.Name, processed);
+        }
+        catch (Exception exc) when (processing == MediaProcessing.Convert)
+        {
+            _logger.LogWarning(exc, "Media conversion error: {error}", exc.Message);
+
+            var format = _name == CollectionNames.AudioStorageName ? "MP3" : "MP4";
+            OnError(new InvalidOperationException(string.Format(UiText.MediaConvertError, Path.GetFileName(file), format, exc.Message), exc));
+            return prepared; // the original file is added (and checked) as is
+        }
+        catch (Exception exc)
+        {
+            _logger.LogWarning(exc, "Sound normalization error: {error}", exc.Message);
+            return prepared; // the loudness stays as it was
+        }
+    }
+
+    /// <summary>
+    /// Adds prepared files; an error with one file does not stop the others.
+    /// </summary>
+    public void AddFiles(IEnumerable<PreparedMediaFile> files)
+    {
         foreach (var file in files)
         {
             try
             {
-                AddFile(file, process: true);
+                AddFile(file);
             }
             catch (Exception exc)
             {
@@ -721,46 +860,59 @@ public sealed class MediaStorageViewModel : WorkspaceViewModel
     }
 
     /// <summary>
-    /// Adds a file to the collection.
+    /// Is the file larger than the SIGame limit and should be compressed before adding.
     /// </summary>
-    /// <param name="file">File path.</param>
-    /// <param name="name">Name in the pack (by default — the file name).</param>
-    /// <param name="process">The user adds the file: convert sound and video SIGame doesn't play into MP3 / MP4 and even out
-    /// the loudness (the name may get another extension, so callers that keep their own reference to the name must leave it off).</param>
-    public MediaItemViewModel AddFile(string file, string? name = null, bool process = false)
+    private bool NeedsShrinking(string file, out long maxBytes)
     {
-        if (process && File.Exists(file))
-        {
-            var processed = ProcessAddedFile(file);
+        maxBytes = 0;
 
-            if (processed != file)
-            {
-                // The format may change (e.g. WAV → MP3): keep the given name but with the new extension
-                name = Path.ChangeExtension(name ?? Path.GetFileName(file), Path.GetExtension(processed));
-                file = processed;
-            }
+        if (!AppSettings.Default.AutoCompressMedia || !Quality.FileSizeMb.TryGetValue(_name, out var limitMb) || !File.Exists(file))
+        {
+            return false;
         }
 
-        // Too large for SIGame (picture > 1 MB, video > 10 MB...): add a compressed copy instead
-        if (AppSettings.Default.AutoCompressMedia
-            && Quality.FileSizeMb.TryGetValue(_name, out var limitMb)
-            && File.Exists(file)
-            && new FileInfo(file).Length > limitMb * 1024L * 1024L)
+        maxBytes = limitMb * 1024L * 1024L;
+        return new FileInfo(file).Length > maxBytes;
+    }
+
+    private static PreparedMediaFile CreatePreparedFile(string file, string? name, string shrunk)
+    {
+        if (shrunk == file)
         {
-            var shrunk = PlatformManager.Instance.ShrinkMediaIfNeeded(file, _name, limitMb * 1024L * 1024L);
-
-            if (shrunk != file)
-            {
-                // The format may change (e.g. PNG → JPEG): keep the given name but with the new extension
-                if (name != null && !string.Equals(Path.GetExtension(name), Path.GetExtension(shrunk), StringComparison.OrdinalIgnoreCase))
-                {
-                    name = Path.ChangeExtension(name, Path.GetExtension(shrunk));
-                }
-
-                name ??= Path.ChangeExtension(Path.GetFileName(file), Path.GetExtension(shrunk));
-                file = shrunk;
-            }
+            return new PreparedMediaFile(file, name);
         }
+
+        // The format may change (e.g. PNG → JPEG): keep the given name but with the new extension
+        if (name != null && !string.Equals(Path.GetExtension(name), Path.GetExtension(shrunk), StringComparison.OrdinalIgnoreCase))
+        {
+            name = Path.ChangeExtension(name, Path.GetExtension(shrunk));
+        }
+
+        name ??= Path.ChangeExtension(Path.GetFileName(file), Path.GetExtension(shrunk));
+        return new PreparedMediaFile(shrunk, name);
+    }
+
+    /// <summary>
+    /// Prepares a file for adding in this thread (compresses it if it is larger than the SIGame limit).
+    /// Use <see cref="PrepareFileAsync" /> where the editor must stay responsive.
+    /// </summary>
+    public PreparedMediaFile PrepareFile(string file, string? name = null) =>
+        NeedsShrinking(file, out var maxBytes)
+            ? CreatePreparedFile(file, name, PlatformManager.Instance.ShrinkMediaIfNeeded(file, _name, maxBytes))
+            : new PreparedMediaFile(file, name);
+
+    /// <summary>
+    /// Adds a file; a file larger than the SIGame limit is compressed first (in this thread).
+    /// </summary>
+    public MediaItemViewModel AddFile(string file, string? name = null) => AddFile(PrepareFile(file, name));
+
+    /// <summary>
+    /// Adds a prepared file.
+    /// </summary>
+    public MediaItemViewModel AddFile(PreparedMediaFile prepared)
+    {
+        var file = prepared.Path;
+        var name = prepared.Name;
 
         if (_document.Package.HasQualityControl)
         {
@@ -789,33 +941,6 @@ public sealed class MediaStorageViewModel : WorkspaceViewModel
             }));
 
         return item;
-    }
-
-    /// <summary>
-    /// Sound and video in formats SIGame doesn't play (WAV, M4A, OGG, WebM, MOV…) are converted to MP3 / MP4;
-    /// sounds are brought to the common loudness when the setting is on.
-    /// </summary>
-    /// <returns>The file to add: the original one or a processed copy.</returns>
-    private string ProcessAddedFile(string file)
-    {
-        if (_name != CollectionNames.AudioStorageName && _name != CollectionNames.VideoStorageName)
-        {
-            return file;
-        }
-
-        var extension = Path.GetExtension(file).ToLowerInvariant();
-
-        if (!Quality.FileExtensions[_name].Contains(extension))
-        {
-            return PlatformManager.Instance.ConvertMedia(file, _name) ?? file;
-        }
-
-        if (_name == CollectionNames.AudioStorageName && AppSettings.Default.NormalizeAudioOnAdd)
-        {
-            return PlatformManager.Instance.NormalizeAudio(file) ?? file;
-        }
-
-        return file;
     }
 
     private void ValidateFileExtensionAndSize(string fileName)

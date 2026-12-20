@@ -101,6 +101,7 @@ public abstract class PlatformManager
 
     /// <summary>
     /// Converts a sound or video SIGame can't play (WAV, M4A, OGG, WebM, MOV…) into MP3 / MP4 with the codecs built into the system.
+    /// Blocking and without UI: called from a background thread. Throws when the file can't be converted.
     /// </summary>
     /// <param name="filePath">Source file.</param>
     /// <param name="collectionName">Media collection (Audio or Video).</param>
@@ -109,6 +110,7 @@ public abstract class PlatformManager
 
     /// <summary>
     /// Brings a sound to the common loudness (see <see cref="Helpers.AudioProcessing.DefaultTargetLufs" />).
+    /// Blocking and without UI: called from a background thread.
     /// </summary>
     /// <returns>Processed MP3 copy, or null when the sound is fine as is or processing is not supported.</returns>
     public virtual string? NormalizeAudio(string filePath) => null;

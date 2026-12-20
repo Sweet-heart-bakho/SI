@@ -54,9 +54,7 @@ public static class UiText
     public static string AudioEditError => T("Не удалось обработать звук: {0}", "Could not process the sound: {0}");
     public static string AudioEditTooShort => T("Фрагмент слишком короткий", "The fragment is too short");
     public static string MediaNoAudioTrack => T("В файле нет звуковой дорожки", "The file has no audio track");
-    public static string MediaConverting => T("Перевожу «{0}» в {1}…", "Converting \"{0}\" to {1}…");
     public static string MediaConvertError => T("Не удалось перевести «{0}» в {1}: {2}", "Could not convert \"{0}\" to {1}: {2}");
-    public static string MediaNormalizing => T("Выравниваю громкость «{0}»…", "Evening out the loudness of \"{0}\"…");
 
     // Saving media from the pack
     public static string MediaSaveAs => T("Сохранить как…", "Save as…");
@@ -160,6 +158,10 @@ public static class UiText
     public static string AiProviderHeader => T("ИИ-помощник", "AI assistant");
     public static string AiProviderLabel => T("Кто работает в чате и генерирует вопросы:", "Who answers in the chat and generates questions:");
     public static string AiProviderClaude => T("Claude (Anthropic) — модель Opus 5.5", "Claude (Anthropic) — Opus 5.5 model");
+    public static string AiProviderGemini => T("Gemini (Google) — модель ниже", "Gemini (Google) — model below");
+    public static string ChatNoKeyGemini => T(
+        "Чтобы Gemini мог отвечать, укажите ключ Gemini API: Параметры → ИИ-помощник → Gemini API key.",
+        "To let Gemini answer, set the Gemini API key: Settings → AI assistant → Gemini API key.");
     public static string AiProviderGpt => T("ChatGPT (OpenAI) — модель и ключ из раздела GPT ниже", "ChatGPT (OpenAI) — model and key from the GPT section below");
 
     public static string ChatRefused => T("Claude отказался отвечать на этот запрос. Попробуйте переформулировать.", "Claude declined this request. Try rephrasing it.");
