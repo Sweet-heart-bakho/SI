@@ -806,6 +806,51 @@ namespace SIQuester.ViewModel.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Get a key at aistudio.google.com (Get API key). It is stored encrypted for your Windows account only. The model list offers the current stable models; you can also type another model name..
+        /// </summary>
+        public static string GeminiHint {
+            get {
+                return ResourceManager.GetString("GeminiHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Gemini model.
+        /// </summary>
+        public static string GeminiModelLabel {
+            get {
+                return ResourceManager.GetString("GeminiModelLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Gemini API key is not set (Settings → AI assistant → Gemini API key or the GEMINI_API_KEY variable)..
+        /// </summary>
+        public static string GeminiNoKey {
+            get {
+                return ResourceManager.GetString("GeminiNoKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Gemini declined the request. Try rephrasing the theme or the question..
+        /// </summary>
+        public static string GeminiRefused {
+            get {
+                return ResourceManager.GetString("GeminiRefused", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Gemini&apos;s answer was too long and got cut. Please try again..
+        /// </summary>
+        public static string GeminiTooLong {
+            get {
+                return ResourceManager.GetString("GeminiTooLong", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Alphabet|Anime|Animals &amp; Nature|Architecture &amp; Design|Art|Astronomy|Biology|Books &amp; Literature|Cars|Cartoons|Celebrities &amp; Pop Culture|Chemistry|Comics|Cooking &amp; Food|Erudition &amp; Intellectual Games|Fashion &amp; Beauty|Games (Board, Video, Esports)|Geography &amp; Travel|History|Humor|Internet Culture &amp; Memes|Language &amp; Words|Mathematics|Mixed|Movies &amp; Cinema|Music|Mythology &amp; Folklore|Photography &amp; Sculpture|Physics|Politics (light / trivia-level)|Rebuses &amp; Puzzles|Science (General)|Science Fiction|Sports|Technolo [rest of string was truncated]&quot;;.
         /// </summary>
         public static string GPTCategories {
@@ -2147,6 +2192,15 @@ namespace SIQuester.ViewModel.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to This pack is already in the Workshop: «{0}». It is selected in the list — press the button again to update it instead of publishing a duplicate..
+        /// </summary>
+        public static string WorkshopItemAlreadyPublished {
+            get {
+                return ResourceManager.GetString("WorkshopItemAlreadyPublished", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Failed to create Workshop item.
         /// </summary>
         public static string WorkshopItemCreationError {
@@ -2161,6 +2215,15 @@ namespace SIQuester.ViewModel.Properties {
         public static string WorkshopItemsLoadError {
             get {
                 return ResourceManager.GetString("WorkshopItemsLoadError", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your Workshop items are still loading. Please wait a moment and try again..
+        /// </summary>
+        public static string WorkshopItemsStillLoading {
+            get {
+                return ResourceManager.GetString("WorkshopItemsStillLoading", resourceCulture);
             }
         }
         
